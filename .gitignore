@@ -13,3 +13,4 @@ coverage.out
 *.test
 .DS_Store
 Thumbs.db
+tjscan-out/

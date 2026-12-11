@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: MIT
+package report
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/asmadeusx/tech_journal_scan/internal/core"
+)
+
+func esc(s string) string {
+	s = strings.ReplaceAll(s, "|", "\\|")
+	s = strings.ReplaceAll(s, "\n", " ")
+	s = strings.ReplaceAll(s, "\r", " ")
+	return s
+}
+
+func ms(us uint64) uint64 { return (us + 500) / 1000 }
+
+func fmtMs(us uint64) string {
+	m := ms(us)
+	if m == 0 {
+		return "0"
+	}
+	s := fmt.Sprintf("%d", m)
+	var out []byte
+	for i, c := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			out = append(out, ' ')
+		}
+		out = append(out, byte(c))
+	}
+	return string(out)
+}
+
+func ts(us int64) string {
+	if us == 0 {
+		return ""
+	}
+	return time.UnixMicro(us).UTC().Format("02.01 15:04:05")
+}
+
+func Markdown(r *core.Result, opt core.Options) string {
+	st := r.St
+	var b strings.Builder
+	w := func(f string, a ...any) { fmt.Fprintf(&b, f, a...) }
+
+	w("# Агрегаты технологического журнала 1С\n\n")
+	w("**Источник:** `%s`  \n**Файлов:** %d  \n**Записей:** %d  \n**Формат:** %s  \n", r.Source, len(r.Files), st.Total, r.Format)
+	if st.PeriodStart > 0 {
+		w("**Период:** %s — %s  \n", time.UnixMicro(st.PeriodStart).UTC().Format("02.01.2006 15:04:05"), time.UnixMicro(st.PeriodEnd).UTC().Format("02.01.2006 15:04:05"))
+	}
+	w("**Пороги:** CALL > %s, DB > %s, топ-%d  \n", fmtMs(uint64(opt.CallSlowUs)), fmtMs(uint64(opt.DbSlowUs)), opt.TopN)
+	w("**Ошибок разбора:** %d\n\n", st.ParseErrors)
+
+	w("## События\n\n| Событие | Записей | Сумма, мс | Максимум, мс |\n|---|---:|---:|---:|\n")
+	evs := make([]core.Event, 0, len(st.Events))
+	for e := range st.Events {
+		evs = append(evs, e)
+	}
+	sort.Slice(evs, func(i, j int) bool { return st.Events[evs[i]].N > st.Events[evs[j]].N })
+	for _, e := range evs {
+		c := st.Events[e]
+		w("| %s | %d | %s | %s |\n", e, c.N, fmtMs(c.Sum), fmtMs(c.Max))
+	}
+	w("\n")
+
+	call := st.Events[core.EvCALL]
+	w("## CALL\n\n| Показатель | Значение |\n|---|---:|\n")
+	if call != nil && call.N > 0 {
+		w("| Вызовов | %d |\n| Сумма, мс | %s |\n| Средняя, мс | %s |\n| p50, мс | %s |\n| p95, мс | %s |\n| p99, мс | %s |\n| Максимум, мс | %s |\n",
+			call.N, fmtMs(call.Sum), fmtMs(call.Sum/call.N), fmtMs(st.CallHist.Quantile(.5)), fmtMs(st.CallHist.Quantile(.95)), fmtMs(st.CallHist.Quantile(.99)), fmtMs(call.Max))
+	} else {
+		w("| _Нет данных_ | |\n")
+	}
+	w("\n")
+
+	topTable := func(title string, items []core.TopItem) {
+		w("## %s\n\n| Время | мс | Пользователь | Контекст | Файл:строка |\n|---|---:|---|---|---|\n", title)
+		if len(items) == 0 {
+			w("| _Нет записей выше порога_ | | | | |\n")
+		} else {
+			for _, it := range items {
+				w("| %s | %s | %s | %s | `%s:%d` |\n", ts(it.Rec.Ts), fmtMs(uint64(it.Dur)), esc(it.Rec.Usr), esc(it.Rec.Ctx), esc(it.Rec.File), it.Rec.Line)
+			}
+		}
+		w("\n")
+	}
+	topTable("Топ долгих CALL", st.TopCalls.Sorted())
+	topTable("Топ долгих запросов", st.TopDb.Sorted())
+	topTable("Топ блокировок", st.TopLocks.Sorted())
+
+	w("## Топ контекстов CALL\n\n| Контекст | Вызовов | Сумма, мс | Максимум, мс |\n|---|---:|---:|---:|\n")
+	ctxs := sortedCounters(st.Contexts)
+	if len(ctxs) == 0 {
+		w("| _Нет данных_ | | | |\n")
+	} else {
+		for _, kv := range ctxs {
+			w("| %s | %d | %s | %s |\n", esc(kv.k), kv.c.N, fmtMs(kv.c.Sum), fmtMs(kv.c.Max))
+		}
+	}
+	w("\n")
+
+	w("## Топ пользователей\n\n| Пользователь | CALL | Сумма CALL, мс | Блокировок | Исключений |\n|---|---:|---:|---:|---:|\n")
+	us := make([]string, 0, len(st.Users))
+	for k := range st.Users {
+		us = append(us, k)
+	}
+	sort.Slice(us, func(i, j int) bool { return st.Users[us[i]].SumUs > st.Users[us[j]].SumUs })
+	if len(us) == 0 {
+		w("| _Нет данных_ | | | | |\n")
+	} else {
+		for _, u := range us {
+			s := st.Users[u]
+			w("| %s | %d | %s | %d | %d |\n", esc(u), s.Call, fmtMs(s.SumUs), s.Lock, s.Excp)
+		}
+	}
+	w("\n")
+
+	w("## Исключения EXCP\n\n| Текст | Количество |\n|---|---:|\n")
+	excp := sortedCounters(st.Excp)
+	if len(excp) == 0 {
+		w("| _Нет данных_ | |\n")
+	} else {
+		for _, kv := range excp {
+			w("| %s | %d |\n", esc(kv.k), kv.c.N)
+		}
+	}
+	w("\n")
+
+	w("## Нагрузка по часам (UTC)\n\n| Час | Записей |\n|---:|---:|\n")
+	hours := false
+	for h, c := range st.Hours {
+		if c.N > 0 {
+			w("| %02d | %d |\n", h, c.N)
+			hours = true
+		}
+	}
+	if !hours {
+		w("| _Нет данных_ | |\n")
+	}
+	w("\n---\n_Идея, правила и форматы: [ashishenkov/1c-techlog-analyzer](https://github.com/ashishenkov/1c-techlog-analyzer). Отчёт сформирован tjscan._\n")
+	return b.String()
+}
+
+type kv struct {
+	k string
+	c *core.Counter
+}
+
+func sortedCounters(m map[string]*core.Counter) []kv {
+	out := make([]kv, 0, len(m))
+	for k, c := range m {
+		out = append(out, kv{k, c})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].c.Sum > out[j].c.Sum })
+	return out
+}

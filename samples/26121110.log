@@ -1,0 +1,6 @@
+10:00.000001-15000,CALL,1,p:processName=rphost_1,t:clientID=1,Usr='Иванов',Context='ОбщийМодуль.Проведение(456)'
+10:00.000002-2500000,DBMSSQL,2,Usr='Иванов',Sql='SELECT T1._IDRRef
+ FROM dbo._Document123 T1',Rows=120,Context='ОбщийМодуль.Проведение(456)'
+10:00.000003-8000000,TLOCK,2,Usr='Петров',Regions='Документ.Заказ.Reference',Locks='Exclusive',OSThread=2001
+10:00.000004-0,CONTEXT,1,OSThread=2001,Context='ОбщийМодуль.Заказы(12)'
+10:00.000005-0,EXCP,2,Usr='Иванов',Descr='Поле объекта не обнаружено'
