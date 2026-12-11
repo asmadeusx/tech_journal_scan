@@ -74,18 +74,25 @@
       btnStart.disabled = false;
       btnStop.disabled = true;
       progressContainer.style.display = 'none';
-      // Склонение: 1 файл, 2-4 файла, 5-20 файлов, 21 файл...
+      // Склонение
       const filesWord = pluralizeRu(d.files, ['файл', 'файла', 'файлов']);
       const recordsWord = pluralizeRu(d.records, ['запись', 'записи', 'записей']);
       statusEl.textContent = `Готово: ${d.records} ${recordsWord}, ${d.files} ${filesWord}, формат ${d.format}`;
       statusEl.className = 'status success';
       resultsEl.style.display = 'block';
-      // Сохраняем исходный Markdown для экспорта
+      // Сохраняем данные для экспорта и кликабельности
       currentMarkdown = d.summary || '';
+      currentTops = {
+        topCalls: d.topCalls || [],
+        topDb:    d.topDb    || [],
+        topLocks: d.topLocks || [],
+      };
       // Рендер Markdown как HTML-таблицы
       const summaryHtml = document.getElementById('summary-html');
       if (summaryHtml) summaryHtml.innerHTML = renderMarkdown(d.summary);
       renderFindings(parseFindings(d.summary));
+      // Делаем строки кликабельными после рендера
+      setTimeout(makeRowsClickable, 50);
     });
 
     W.Events.On('analysis:error', (e) => {
@@ -331,6 +338,109 @@
     
     statusEl.textContent = 'Отчёт сохранён в tjscan-report.md';
     statusEl.className = 'status success';
+  });
+
+    // --- Модальное окно деталей ---
+  const modal = document.getElementById('detail-modal');
+  const modalClose = document.getElementById('modal-close');
+  
+  modalClose.addEventListener('click', () => {
+    modal.style.display = 'none';
+  });
+  
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) {
+      modal.style.display = 'none';
+    }
+  });
+
+    // Форматирование unix µs → "11.12 10:10:00"
+  function fmtTime(us) {
+    if (!us) return '';
+    const d = new Date(us / 1000);
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mi = String(d.getMinutes()).padStart(2, '0');
+    const ss = String(d.getSeconds()).padStart(2, '0');
+    return `${dd}.${mm} ${hh}:${mi}:${ss}`;
+  }
+
+  // Форматирование микросекунд → миллисекунды с разделителями разрядов
+  function fmtDur(us) {
+    const ms = Math.round((us || 0) / 1000);
+    return ms.toLocaleString('ru-RU');
+  }
+
+  function showDetail(item) {
+    document.getElementById('detail-time').textContent = fmtTime(item.tsUs);
+    document.getElementById('detail-ms').textContent = fmtDur(item.durUs) + ' мс';
+    document.getElementById('detail-user').textContent = item.user || '—';
+    document.getElementById('detail-ctx').textContent = item.ctx || '—';
+    document.getElementById('detail-file').textContent = `${item.file}:${item.line}`;
+
+    const sqlRow = document.getElementById('detail-sql-row');
+    if (item.sql) {
+      document.getElementById('detail-sql').textContent = item.sql;
+      sqlRow.style.display = 'block';
+    } else {
+      sqlRow.style.display = 'none';
+    }
+
+    const descrRow = document.getElementById('detail-descr-row');
+    if (item.descr) {
+      document.getElementById('detail-descr').textContent = item.descr;
+      descrRow.style.display = 'block';
+    } else {
+      descrRow.style.display = 'none';
+    }
+
+    const rowsRow = document.getElementById('detail-rows-row');
+    if (item.rows) {
+      document.getElementById('detail-rows').textContent = item.rows;
+      rowsRow.style.display = 'block';
+    } else {
+      rowsRow.style.display = 'none';
+    }
+
+    modal.style.display = 'flex';
+  }
+
+  // Сохраняем топ-таблицы для кликабельности
+  let currentTops = { topCalls: [], topDb: [], topLocks: [] };
+
+  // В обработчике analysis:done добавляем:
+  W.Events.On('analysis:done', (e) => {
+    const d = payload(e);
+    // ... существующий код ...
+    currentTopCalls = d.topCalls || [];
+    // ... остальной код ...
+  });
+
+  // Делаем строки кликабельными: привязываем таблицу к нужному массиву по заголовку H2 перед ней.
+  function makeRowsClickable() {
+    const map = { 'долгих запросов': 'topDb', 'блокировок': 'topLocks', 'долгих call': 'topCalls' };
+    document.querySelectorAll('.tab-content table').forEach(table => {
+      // Ищем заголовок H2 непосредственно перед таблицей
+      let h = table.previousElementSibling;
+      while (h && h.tagName !== 'H2') h = h.previousElementSibling;
+      const title = h ? h.textContent.toLowerCase() : '';
+      let key = null;
+      for (const k in map) { if (title.includes(k)) { key = map[k]; break; } }
+      if (!key) return; // не топ-таблица — не кликаем
+      const items = currentTops[key];
+      table.querySelectorAll('tbody tr').forEach((row, idx) => {
+        if (!items[idx]) return; // строка-заглушка «Нет записей» или лишняя
+        row.style.cursor = 'pointer';
+        row.addEventListener('click', () => showDetail(items[idx]));
+      });
+    });
+  }
+
+  // Вызываем после рендера
+  W.Events.On('analysis:done', (e) => {
+    // ... после renderMarkdown ...
+    setTimeout(makeRowsClickable, 100);
   });
 
 })();

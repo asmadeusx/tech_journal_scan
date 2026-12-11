@@ -50,6 +50,35 @@
     </div>
   </div>
 
+    <!-- Модальное окно деталей записи -->
+  <div id="detail-modal" class="modal" style="display:none;">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Детали записи</h3>
+        <button id="modal-close" class="btn-icon">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="detail-row"><strong>Время:</strong> <span id="detail-time"></span></div>
+        <div class="detail-row"><strong>Длительность:</strong> <span id="detail-ms"></span></div>
+        <div class="detail-row"><strong>Пользователь:</strong> <span id="detail-user"></span></div>
+        <div class="detail-row"><strong>Контекст:</strong> <span id="detail-ctx"></span></div>
+        <div class="detail-row"><strong>Файл:</strong> <code id="detail-file"></code></div>
+        <div class="detail-row" id="detail-sql-row" style="display:none;">
+          <strong>SQL:</strong>
+          <pre id="detail-sql"></pre>
+        </div>
+        <div class="detail-row" id="detail-descr-row" style="display:none;">
+          <strong>Описание:</strong>
+          <pre id="detail-descr"></pre>
+        </div>
+        <div class="detail-row" id="detail-rows-row" style="display:none;">
+          <strong>Строки:</strong>
+          <pre id="detail-rows"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Wails v3 runtime: ОБЯЗАТЕЛЬНО type="module", идёт ПЕРЕД приложением -->
   <script type="module" src="/wails/runtime.js"></script>
   <script type="module" src="/js/app.js"></script>

@@ -107,19 +107,32 @@ func Markdown(r *core.Result, opt core.Options, recs []core.Recommendation) stri
 
 	// --- Топ-таблицы ---
 	topTable := func(title string, items []core.TopItem) {
-		w("## %s\n\n| Время | мс | Пользователь | Контекст | Файл:строка |\n|---|---:|---|---|---|\n", title)
+		w("## %s\n\n| Время | мс | Пользователь | Контекст | Файл:строка | Детали |\n|---|---:|---|---|---|---|\n", title)
 		if len(items) == 0 {
-			w("| _Нет записей выше порога_ | | | | |\n")
+			w("| _Нет записей выше порога_ | | | | | |\n")
 		} else {
 			for _, it := range items {
-				w("| %s | %s | %s | %s | `%s:%d` |\n",
+				// Формируем краткое описание для отчёта
+				detail := ""
+				if it.Rec.Sql != "" {
+					// Берём первые 100 символов SQL
+					sql := it.Rec.Sql
+					if len(sql) > 100 {
+						sql = sql[:100] + "..."
+					}
+					detail = sql
+				} else if it.Rec.Descr != "" {
+					detail = it.Rec.Descr
+				}
+				w("| %s | %s | %s | %s | `%s:%d` | %s |\n",
 					ts(it.Rec.Ts), fmtMs(uint64(it.Dur)),
 					esc(it.Rec.Usr), esc(it.Rec.Ctx),
-					esc(it.Rec.File), it.Rec.Line)
+					esc(it.Rec.File), it.Rec.Line, esc(detail))
 			}
 		}
 		w("\n")
 	}
+
 	topTable("Топ долгих CALL", st.TopCalls.Sorted())
 	topTable("Топ долгих запросов", st.TopDb.Sorted())
 	topTable("Топ блокировок", st.TopLocks.Sorted())

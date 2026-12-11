@@ -123,12 +123,36 @@ func (s *AnalyzerService) startAnalysis(path string, workers int) {
 		recs := rules.Apply(res)
 		md := report.Markdown(res, opt, recs)
 
+		// Собираем топ-таблицы для GUI (с деталями).
+		// Время и длительность передаём числами — форматируем на стороне JS.
+		toTop := func(items []core.TopItem) []map[string]any {
+			out := make([]map[string]any, 0, len(items))
+			for _, it := range items {
+				out = append(out, map[string]any{
+					"tsUs":  it.Rec.Ts,
+					"durUs": it.Dur,
+					"user":  it.Rec.Usr,
+					"ctx":   it.Rec.Ctx,
+					"file":  it.Rec.File,
+					"line":  it.Rec.Line,
+					"sql":   it.Rec.Sql,
+					"descr": it.Rec.Descr,
+					"rows":  it.Rec.Rows,
+				})
+			}
+			return out
+		}
+
 		s.app.Event.Emit("analysis:done", map[string]any{
-			"summary": md,
-			"records": res.St.Total,
-			"files":   len(res.Files),
-			"format":  res.Format,
+			"summary":  md,
+			"records":  res.St.Total,
+			"files":    len(res.Files),
+			"format":   res.Format,
+			"topCalls": toTop(res.St.TopCalls.Sorted()),
+			"topDb":    toTop(res.St.TopDb.Sorted()),
+			"topLocks": toTop(res.St.TopLocks.Sorted()),
 		})
+
 	}()
 }
 
