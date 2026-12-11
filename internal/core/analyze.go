@@ -110,8 +110,10 @@ func (s *Stats) add(r Record) {
 		s.Hours[time.UnixMicro(r.Ts).UTC().Hour()].Add(r.Dur)
 	}
 
-	// Корреляция «поток -> контекст» (как в оригинале): TLOCK без Context
-	// получает контекст из следующего CONTEXT того же потока.
+	// Корреляция «поток -> контекст»:
+	// 1. CONTEXT запоминает контекст для потока.
+	// 2. Если событие без Context — подтягиваем последний известный для потока.
+	//    Это работает и для TLOCK: в реальных логах 1С CONTEXT часто предшествует блокировке.
 	if r.Ev == EvCONTEXT && r.Thread != "" && r.Ctx != "" {
 		s.lastCtx[r.Thread] = r.Ctx
 		if p := s.pending[r.Thread]; p > 0 {
@@ -119,7 +121,7 @@ func (s *Stats) add(r Record) {
 			delete(s.pending, r.Thread)
 		}
 	}
-	if r.Ev != EvTLOCK && r.Ev != EvTTIMEOUT && r.Ev != EvTDEADLOCK && r.Ctx == "" && r.Thread != "" {
+	if r.Ctx == "" && r.Thread != "" {
 		r.Ctx = s.lastCtx[r.Thread]
 	}
 

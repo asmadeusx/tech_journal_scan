@@ -138,6 +138,19 @@ func Markdown(r *core.Result, opt core.Options, recs []core.Recommendation) stri
 	}
 	w("\n")
 
+	// --- Топ контекстов блокировок (v0.5.0) ---
+	w("## Топ контекстов блокировок\n\n")
+	w("| Контекст | Блокировок |\n|---|---:|\n")
+	lockCtxs := sortedCounters(st.LockContexts)
+	if len(lockCtxs) == 0 {
+		w("| _Нет данных_ | |\n")
+	} else {
+		for _, kv := range lockCtxs {
+			w("| %s | %d |\n", esc(kv.k), kv.c.N)
+		}
+	}
+	w("\n")
+
 	// --- Топ пользователей ---
 	w("## Топ пользователей\n\n")
 	w("| Пользователь | CALL | Сумма CALL, мс | Блокировок | Исключений |\n|---|---:|---:|---:|---:|\n")
