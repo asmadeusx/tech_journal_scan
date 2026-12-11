@@ -60,12 +60,15 @@ func Markdown(r *core.Result, opt core.Options) string {
 	for e := range st.Events {
 		evs = append(evs, e)
 	}
-	sort.Slice(evs, func(i, j int) bool { return st.Events[evs[i]].N > st.Events[evs[j]].N })
-	for _, e := range evs {
-		c := st.Events[e]
-		w("| %s | %d | %s | %s |\n", e, c.N, fmtMs(c.Sum), fmtMs(c.Max))
-	}
-	w("\n")
+
+	// вторичная сортировка по имени события — детерминированный порядок строк
+	sort.Slice(evs, func(i, j int) bool {
+		ni, nj := st.Events[evs[i]].N, st.Events[evs[j]].N
+		if ni != nj {
+			return ni > nj
+		}
+		return evs[i].String() < evs[j].String()
+	})
 
 	call := st.Events[core.EvCALL]
 	w("## CALL\n\n| Показатель | Значение |\n|---|---:|\n")
@@ -150,11 +153,17 @@ type kv struct {
 	c *core.Counter
 }
 
+// sortedCounters: по убыванию суммы, при равенстве — по ключу (детерминизм).
 func sortedCounters(m map[string]*core.Counter) []kv {
 	out := make([]kv, 0, len(m))
 	for k, c := range m {
 		out = append(out, kv{k, c})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].c.Sum > out[j].c.Sum })
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].c.Sum != out[j].c.Sum {
+			return out[i].c.Sum > out[j].c.Sum
+		}
+		return out[i].k < out[j].k
+	})
 	return out
 }

@@ -2,9 +2,11 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 
 	"github.com/asmadeusx/tech_journal_scan/internal/core"
@@ -18,13 +20,25 @@ func main() {
 	callMs := flag.Int("call-slow-ms", 5000, "порог долгого CALL, мс")
 	dbMs := flag.Int("db-slow-ms", 1000, "порог долгого запроса, мс")
 	topN := flag.Int("topn", 20, "размер топ-списков")
+	workers := flag.Int("workers", 0, "число воркеров (0 = все ядра)")
+	verbose := flag.Bool("v", false, "прогресс по файлам")
 	flag.Parse()
 	if flag.NArg() < 1 {
 		fmt.Fprintln(os.Stderr, "usage: tjscan_cli [flags] <path-to-log-or-dir>")
 		os.Exit(2)
 	}
-	opt := core.Options{CallSlowUs: uint32(*callMs) * 1000, DbSlowUs: uint32(*dbMs) * 1000, TopN: *topN}
-	res, err := core.Analyze(flag.Arg(0), opt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
+	opt := core.Options{CallSlowUs: uint32(*callMs) * 1000, DbSlowUs: uint32(*dbMs) * 1000, TopN: *topN, Workers: *workers}
+	var prog func(int, int)
+	if *verbose {
+		prog = func(d, t int) { fmt.Fprintf(os.Stderr, "\rфайлов: %d/%d", d, t) }
+	}
+	res, err := core.AnalyzeCtx(ctx, flag.Arg(0), opt, prog)
+	if *verbose {
+		fmt.Fprintln(os.Stderr)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
@@ -33,8 +47,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
-	md := report.Markdown(res, opt)
-	if err := os.WriteFile(filepath.Join(*out, "summary.md"), []byte(md), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(*out, "summary.md"), []byte(report.Markdown(res, opt)), 0o644); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}

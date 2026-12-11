@@ -170,8 +170,19 @@ func (t *TopK) Add(dur uint32, r Record) {
 	}
 }
 
+// Sorted возвращает топ по убыванию длительности.
+// При равных Dur сортируем по (File, Line), чтобы порядок не зависел
+// от внутреннего состояния heap и от числа воркеров (детерминизм).
 func (t *TopK) Sorted() []TopItem {
 	out := append([]TopItem(nil), t.h...)
-	sort.Slice(out, func(i, j int) bool { return out[i].Dur > out[j].Dur })
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Dur != out[j].Dur {
+			return out[i].Dur > out[j].Dur
+		}
+		if out[i].Rec.File != out[j].Rec.File {
+			return out[i].Rec.File < out[j].Rec.File
+		}
+		return out[i].Rec.Line < out[j].Rec.Line
+	})
 	return out
 }
