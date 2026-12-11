@@ -288,7 +288,7 @@ func readFileHead(path string, n int) ([]byte, error) {
 }
 
 // processFile разбирает ОДИН файл в собственный Stats (шард воркера).
-func processFile(f string, o Options) (*Stats, string, int64, error) {
+func processFile(ctx context.Context, f string, o Options) (*Stats, string, int64, error) {
 	data, err := os.ReadFile(f)
 	if err != nil {
 		return nil, "", 0, err
@@ -299,6 +299,11 @@ func processFile(f string, o Options) (*Stats, string, int64, error) {
 	base := BaseFromName(filepath.Base(f))
 	st := newStats(o)
 	for _, rr := range SplitRecords(data) {
+		// Проверяем отмену каждые 1000 записей
+		if rr.Line%1000 == 0 && ctx.Err() != nil {
+			return nil, "", 0, ctx.Err()
+		}
+
 		ts, dur, ev, lvl, desc, ok := ParseHead(rr.Head, base, csv)
 		if !ok {
 			st.ParseErrors++
@@ -382,9 +387,9 @@ func AnalyzeCtx(ctx context.Context, path string, o Options, progress func(files
 			defer wg.Done()
 			for f := range jobs {
 				if ctx.Err() != nil {
-					continue // отмена: докручиваем канал и выходим
+					continue
 				}
-				st, _, n, err := processFile(f, o)
+				st, _, n, err := processFile(ctx, f, o)
 				if err != nil {
 					continue
 				}

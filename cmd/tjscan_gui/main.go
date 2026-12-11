@@ -36,8 +36,6 @@ func NewAnalyzerService(app *application.App) *AnalyzerService {
 func (s *AnalyzerService) ServiceStartup(ctx context.Context, options application.ServiceOptions) error {
 	// JS эмитит "start:analysis" с данными {path, workers}
 	s.app.Event.On("start:analysis", func(e *application.CustomEvent) {
-		// e.Data из JS может прийти как map/slice/структура — нормализуем через JSON,
-		// чтобы не зависеть от точного типа (ключи lowercase: path, workers).
 		raw, _ := json.Marshal(e.Data)
 		var req struct {
 			Path    string `json:"path"`
@@ -56,6 +54,12 @@ func (s *AnalyzerService) ServiceStartup(ctx context.Context, options applicatio
 	})
 
 	return nil
+}
+
+// SelectFolder открывает нативный диалог выбора папки.
+func (s *AnalyzerService) SelectFolder() string {
+	// Пока возвращаем тестовый путь, чтобы проверить, что bindings работают
+	return "C:\\Users\\karpoyan\\Documents"
 }
 
 // startAnalysis запускает анализ в горутине с отменой.

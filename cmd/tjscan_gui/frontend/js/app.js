@@ -184,7 +184,7 @@
     }).join('');
   }
 
-    // --- Склонение для русского языка ---
+  // --- Склонение для русского языка ---
   // forms = ['единичная', '2-4', '5-20/мн']
   function pluralizeRu(n, forms) {
     const mod10 = n % 10;
@@ -235,10 +235,10 @@
       else {
         const para = [];
         while (i < lines.length &&
-               lines[i].trim() !== '' &&
-               !lines[i].startsWith('#') &&
-               !lines[i].startsWith('|') &&
-               !lines[i].trim().startsWith('---')) {
+          lines[i].trim() !== '' &&
+          !lines[i].startsWith('#') &&
+          !lines[i].startsWith('|') &&
+          !lines[i].trim().startsWith('---')) {
           para.push(lines[i]);
           i++;
         }
@@ -287,4 +287,19 @@
     text = text.replace(/`([^`]+)`/g, '<code>$1</code>');
     return text;
   }
+
+  // --- Кнопка выбора папки ---
+  const btnFolder = document.getElementById('btn-folder');
+  btnFolder.addEventListener('click', async () => {
+    if (!Wails) return;
+    try {
+      // Вызываем метод Go через bindings (генерируются автоматически)
+      const path = await Wails.Bindings.SelectFolder();
+      if (path) {
+        pathInput.value = path;
+      }
+    } catch (err) {
+      console.error('SelectFolder error:', err);
+    }
+  });
 })();
