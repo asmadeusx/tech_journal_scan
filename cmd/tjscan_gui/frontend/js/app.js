@@ -419,22 +419,22 @@
 
   // Делаем строки кликабельными: привязываем таблицу к нужному массиву по заголовку H2 перед ней.
   function makeRowsClickable() {
-    const map = { 
-      'Топ долгих запросов': 'topDb', 
-      'Топ блокировок': 'topLocks', 
-      'Топ долгих CALL': 'topCalls' 
-    };
     document.querySelectorAll('.tab-content table').forEach(table => {
-      // Ищем заголовок H2 непосредственно перед таблицей
+      // Ищем заголовок H2 перед таблицей
       let h = table.previousElementSibling;
       while (h && h.tagName !== 'H2') h = h.previousElementSibling;
-      const title = h ? h.textContent.toLowerCase() : '';
+      const title = h ? h.textContent.trim() : '';
+      
+      // Уникальные подстроки (порядок важен: сначала более специфичные)
       let key = null;
-      for (const k in map) { if (title === k) { key = map[k]; break; } }
-      if (!key) return; // не топ-таблица — не кликаем
+      if (title.includes('долгих CALL')) key = 'topCalls';
+      else if (title.includes('долгих запросов')) key = 'topDb';
+      else if (title === 'Топ блокировок') key = 'topLocks'; // точное совпадение, чтобы не цеплять "Топ контекстов блокировок"
+      
+      if (!key) return;
       const items = currentTops[key];
       table.querySelectorAll('tbody tr').forEach((row, idx) => {
-        if (!items[idx]) return; // строка-заглушка «Нет записей» или лишняя
+        if (!items[idx]) return;
         row.style.cursor = 'pointer';
         row.addEventListener('click', () => showDetail(items[idx]));
       });
