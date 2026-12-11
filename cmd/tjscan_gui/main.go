@@ -7,6 +7,7 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
+	"fmt"
 	"sync"
 
 	"github.com/asmadeusx/tech_journal_scan/internal/core"
@@ -60,6 +61,13 @@ func (s *AnalyzerService) ServiceStartup(ctx context.Context, options applicatio
 func (s *AnalyzerService) SelectFolder() string {
 	// Пока возвращаем тестовый путь, чтобы проверить, что bindings работают
 	return "C:\\Users\\karpoyan\\Documents"
+}
+
+// SaveReport открывает диалог сохранения и записывает отчёт.
+// Пока заглушка — возвращает ошибку, диалог добавим после проверки API Wails v3.
+func (s *AnalyzerService) SaveReport(content string) error {
+	// TODO: реализовать через application.Dialogs.SaveFile
+	return fmt.Errorf("экспорт отчёта пока не реализован")
 }
 
 // startAnalysis запускает анализ в горутине с отменой.

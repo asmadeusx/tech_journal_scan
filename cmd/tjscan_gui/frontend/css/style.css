@@ -275,3 +275,17 @@ body {
 .tab-content th:nth-child(n+2) {
   text-align: right;
 }
+
+/* Кнопка экспорта отчёта */
+.btn-export {
+  margin-left: auto;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 6px 10px;
+  cursor: pointer;
+  font-size: 16px;
+}
+.btn-export:hover {
+  background: var(--bg);
+}

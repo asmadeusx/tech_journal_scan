@@ -302,4 +302,29 @@
       console.error('SelectFolder error:', err);
     }
   });
+
+  // --- Кнопка экспорта отчёта ---
+  const btnExport = document.getElementById('btn-export');
+  btnExport.addEventListener('click', async () => {
+    if (!Wails) return;
+    
+    // Получаем содержимое сводки (Markdown)
+    const summaryText = document.getElementById('summary-text');
+    if (!summaryText || !summaryText.textContent) {
+      statusEl.textContent = 'Нет отчёта для сохранения';
+      statusEl.className = 'status error';
+      return;
+    }
+    
+    try {
+      // Вызываем метод Go (пока заглушка)
+      await Wails.Bindings.SaveReport(summaryText.textContent);
+      statusEl.textContent = 'Отчёт сохранён';
+      statusEl.className = 'status success';
+    } catch (err) {
+      statusEl.textContent = 'Ошибка экспорта: ' + err;
+      statusEl.className = 'status error';
+    }
+  });
+
 })();
