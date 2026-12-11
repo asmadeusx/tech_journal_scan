@@ -22,10 +22,24 @@ func main() {
 	topN := flag.Int("topn", 20, "размер топ-списков")
 	workers := flag.Int("workers", 0, "число воркеров (0 = все ядра)")
 	verbose := flag.Bool("v", false, "прогресс по файлам")
+	gen := flag.Int("gen", 0, "сгенерировать N синтетических записей в <path> и выйти (для тестов)")
 	flag.Parse()
 	if flag.NArg() < 1 {
 		fmt.Fprintln(os.Stderr, "usage: tjscan_cli [flags] <path-to-log-or-dir>")
 		os.Exit(2)
+	}
+	// Режим генератора: создаём большой корпус логов для проверки GUI/бенчей.
+	if *gen > 0 {
+		cfg := core.DefaultGeneratorConfig()
+		cfg.Dir = flag.Arg(0)
+		cfg.Records = *gen
+		cfg.Files = 8
+		if err := core.Generate(cfg); err != nil {
+			fmt.Fprintln(os.Stderr, "gen error:", err)
+			os.Exit(1)
+		}
+		fmt.Printf("сгенерировано %d записей (8 файлов) в %s\n", *gen, cfg.Dir)
+		return
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
