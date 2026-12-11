@@ -18,6 +18,9 @@
   const findingsList = document.getElementById('findings-list');
   const themeToggle = document.getElementById('theme-toggle');
 
+  // Храним исходный Markdown для экспорта
+  let currentMarkdown = '';
+
   // --- Вкладки ---
   const tabs = document.querySelectorAll('.tab');
   tabs.forEach((tab) => {
@@ -77,6 +80,8 @@
       statusEl.textContent = `Готово: ${d.records} ${recordsWord}, ${d.files} ${filesWord}, формат ${d.format}`;
       statusEl.className = 'status success';
       resultsEl.style.display = 'block';
+      // Сохраняем исходный Markdown для экспорта
+      currentMarkdown = d.summary || '';
       // Рендер Markdown как HTML-таблицы
       const summaryHtml = document.getElementById('summary-html');
       if (summaryHtml) summaryHtml.innerHTML = renderMarkdown(d.summary);
@@ -308,9 +313,8 @@
   btnExport.addEventListener('click', async () => {
     if (!Wails) return;
     
-    // Получаем содержимое сводки (Markdown)
-    const summaryText = document.getElementById('summary-text');
-    if (!summaryText || !summaryText.textContent) {
+    // Проверяем, есть ли отчёт
+    if (!currentMarkdown) {
       statusEl.textContent = 'Нет отчёта для сохранения';
       statusEl.className = 'status error';
       return;
@@ -318,7 +322,7 @@
     
     try {
       // Вызываем метод Go (пока заглушка)
-      await Wails.Bindings.SaveReport(summaryText.textContent);
+      await Wails.Bindings.SaveReport(currentMarkdown);
       statusEl.textContent = 'Отчёт сохранён';
       statusEl.className = 'status success';
     } catch (err) {
