@@ -1,0 +1,58 @@
+name: release
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: true
+
+      - name: Build (cross, no CGO)
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          for os in windows linux; do
+            ext=""; [ "$os" = windows ] && ext=".exe"
+            mkdir -p dist/$os
+            for app in cli gui; do
+              GOOS=$os GOARCH=amd64 go build -trimpath \
+                -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" \
+                -o "dist/$os/tjscan_${app}${ext}" "./cmd/tjscan_${app}"
+            done
+          done
+
+      - name: Package + checksums
+        run: |
+          (cd dist/windows && zip -r ../tjscan_windows_amd64.zip tjscan_cli.exe tjscan_gui.exe)
+          (cd dist/linux && tar -czf ../tjscan_linux_amd64.tar.gz tjscan_cli tjscan_gui)
+          (cd dist && sha256sum tjscan_windows_amd64.zip tjscan_linux_amd64.tar.gz > SHA256SUMS.txt)
+
+      - name: Changelog for this tag
+        uses: orhun/git-cliff-action@v3
+        with:
+          config: cliff.toml
+          args: --latest --strip header
+        env:
+          OUTPUT: CHANGELOG_RELEASE.md
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          body_path: CHANGELOG_RELEASE.md
+          prerelease: ${{ startsWith(github.ref_name, 'v0.') }}
+          files: |
+            dist/tjscan_windows_amd64.zip
+            dist/tjscan_linux_amd64.tar.gz
+            dist/SHA256SUMS.txt

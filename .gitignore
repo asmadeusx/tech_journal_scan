@@ -1,0 +1,15 @@
+bin/
+dist/
+build/output/
+*.exe
+*.sqlite
+*.sqlite3
+*.db
+node_modules/
+frontend/dist/
+frontend/bindings/
+.task/
+coverage.out
+*.test
+.DS_Store
+Thumbs.db

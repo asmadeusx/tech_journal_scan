@@ -1,0 +1,50 @@
+version: '3'
+
+vars:
+  VERSION:
+    sh: git describe --tags --always --dirty 2>/dev/null || echo dev
+  LDFLAGS: '-s -w -X main.version={{.VERSION}}'
+
+tasks:
+  default:
+    deps: [build]
+
+  build:
+    deps: [build:cli, build:gui]
+
+  build:cli:
+    cmds:
+      - go build -ldflags '{{.LDFLAGS}}' -o bin/tjscan_cli{{exeExt}} ./cmd/tjscan_cli
+
+  build:gui:
+    cmds:
+      - go build -ldflags '{{.LDFLAGS}}' -o bin/tjscan_gui{{exeExt}} ./cmd/tjscan_gui
+
+  # кросс-сборка без CGO: windows + linux, amd64
+  cross:
+    env:
+      CGO_ENABLED: '0'
+    cmds:
+      - GOOS=windows GOARCH=amd64 go build -ldflags '{{.LDFLAGS}}' -o dist/windows/tjscan_cli.exe ./cmd/tjscan_cli
+      - GOOS=windows GOARCH=amd64 go build -ldflags '{{.LDFLAGS}}' -o dist/windows/tjscan_gui.exe ./cmd/tjscan_gui
+      - GOOS=linux   GOARCH=amd64 go build -ldflags '{{.LDFLAGS}}' -o dist/linux/tjscan_cli ./cmd/tjscan_cli
+      - GOOS=linux   GOARCH=amd64 go build -ldflags '{{.LDFLAGS}}' -o dist/linux/tjscan_gui ./cmd/tjscan_gui
+
+  vet:
+    cmds: [go vet ./...]
+
+  test:
+    cmds: [go test ./...]
+
+  race:
+    cmds: [go test -race ./...]
+
+  bench:
+    cmds: [go test -bench=. -benchmem ./internal/core/...]
+
+  changelog:
+    cmds: [git-cliff -o CHANGELOG.md]
+
+  clean:
+    cmds:
+      - rm -rf bin dist
