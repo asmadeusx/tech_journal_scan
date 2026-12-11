@@ -16,8 +16,8 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.26'
-          cache: true
+          go-version-file: go.mod
+          cache: false
 
       - name: Build (cross, no CGO)
         env:
@@ -39,13 +39,13 @@ jobs:
           (cd dist/linux && tar -czf ../tjscan_linux_amd64.tar.gz tjscan_cli tjscan_gui)
           (cd dist && sha256sum tjscan_windows_amd64.zip tjscan_linux_amd64.tar.gz > SHA256SUMS.txt)
 
-      - name: Changelog for this tag
-        uses: orhun/git-cliff-action@v3
+      - name: Install git-cliff
+        uses: taiki-e/install-action@v2
         with:
-          config: cliff.toml
-          args: --latest --strip header
-        env:
-          OUTPUT: CHANGELOG_RELEASE.md
+          tool: git-cliff
+
+      - name: Changelog for this tag
+        run: git-cliff --latest --strip header -o CHANGELOG_RELEASE.md
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
