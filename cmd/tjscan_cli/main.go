@@ -47,7 +47,13 @@ func main() {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
-	if err := os.WriteFile(filepath.Join(*out, "summary.md"), []byte(report.Markdown(res, opt)), 0o644); err != nil {
+	// v0.3.0: применяем 13 правил к результату анализа
+	rules := core.DefaultRules()
+	recs := rules.Apply(res)
+
+	// отчёт теперь принимает третий аргумент — рекомендации
+	md := report.Markdown(res, opt, recs)
+	if err := os.WriteFile(filepath.Join(*out, "summary.md"), []byte(md), 0o644); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}

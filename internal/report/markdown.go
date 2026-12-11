@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+// Пакет report: генерация Markdown-отчёта по результатам анализа ТЖ.
+// v0.3.0: добавлена секция «Находки» (рекомендации правил).
 package report
 
 import (
@@ -10,6 +12,7 @@ import (
 	"github.com/asmadeusx/tech_journal_scan/internal/core"
 )
 
+// esc экранирует символы Markdown-таблиц.
 func esc(s string) string {
 	s = strings.ReplaceAll(s, "|", "\\|")
 	s = strings.ReplaceAll(s, "\n", " ")
@@ -17,10 +20,9 @@ func esc(s string) string {
 	return s
 }
 
-func ms(us uint64) uint64 { return (us + 500) / 1000 }
-
+// fmtMs форматирует микросекунды в миллисекунды с разделителями разрядов.
 func fmtMs(us uint64) string {
-	m := ms(us)
+	m := (us + 500) / 1000
 	if m == 0 {
 		return "0"
 	}
@@ -35,6 +37,7 @@ func fmtMs(us uint64) string {
 	return string(out)
 }
 
+// ts форматирует unix-микросекунды в строку времени.
 func ts(us int64) string {
 	if us == 0 {
 		return ""
@@ -42,26 +45,37 @@ func ts(us int64) string {
 	return time.UnixMicro(us).UTC().Format("02.01 15:04:05")
 }
 
-func Markdown(r *core.Result, opt core.Options) string {
+// Markdown собирает отчёт.
+// r    — результат анализа,
+// opt  — настройки порогов,
+// recs — рекомендации правил (секция «Находки»).
+func Markdown(r *core.Result, opt core.Options, recs []core.Recommendation) string {
 	st := r.St
 	var b strings.Builder
 	w := func(f string, a ...any) { fmt.Fprintf(&b, f, a...) }
 
 	w("# Агрегаты технологического журнала 1С\n\n")
-	w("**Источник:** `%s`  \n**Файлов:** %d  \n**Записей:** %d  \n**Формат:** %s  \n", r.Source, len(r.Files), st.Total, r.Format)
+	w("**Источник:** `%s`  \n", r.Source)
+	w("**Файлов:** %d  \n", len(r.Files))
+	w("**Записей:** %d  \n", st.Total)
+	w("**Формат:** %s  \n", r.Format)
 	if st.PeriodStart > 0 {
-		w("**Период:** %s — %s  \n", time.UnixMicro(st.PeriodStart).UTC().Format("02.01.2006 15:04:05"), time.UnixMicro(st.PeriodEnd).UTC().Format("02.01.2006 15:04:05"))
+		w("**Период:** %s — %s  \n",
+			time.UnixMicro(st.PeriodStart).UTC().Format("02.01.2006 15:04:05"),
+			time.UnixMicro(st.PeriodEnd).UTC().Format("02.01.2006 15:04:05"))
 	}
-	w("**Пороги:** CALL > %s, DB > %s, топ-%d  \n", fmtMs(uint64(opt.CallSlowUs)), fmtMs(uint64(opt.DbSlowUs)), opt.TopN)
+	w("**Пороги:** CALL > %s, DB > %s, топ-%d  \n",
+		fmtMs(uint64(opt.CallSlowUs)), fmtMs(uint64(opt.DbSlowUs)), opt.TopN)
 	w("**Ошибок разбора:** %d\n\n", st.ParseErrors)
 
-	w("## События\n\n| Событие | Записей | Сумма, мс | Максимум, мс |\n|---|---:|---:|---:|\n")
+	// --- События ---
+	w("## События\n\n")
+	w("| Событие | Записей | Сумма, мс | Максимум, мс |\n|---|---:|---:|---:|\n")
 	evs := make([]core.Event, 0, len(st.Events))
 	for e := range st.Events {
 		evs = append(evs, e)
 	}
-
-	// вторичная сортировка по имени события — детерминированный порядок строк
+	// детерминированная сортировка: по убыванию N, при равенстве — по имени
 	sort.Slice(evs, func(i, j int) bool {
 		ni, nj := st.Events[evs[i]].N, st.Events[evs[j]].N
 		if ni != nj {
@@ -69,24 +83,39 @@ func Markdown(r *core.Result, opt core.Options) string {
 		}
 		return evs[i].String() < evs[j].String()
 	})
+	for _, e := range evs {
+		c := st.Events[e]
+		w("| %s | %d | %s | %s |\n", e, c.N, fmtMs(c.Sum), fmtMs(c.Max))
+	}
+	w("\n")
 
-	call := st.Events[core.EvCALL]
+	// --- CALL ---
 	w("## CALL\n\n| Показатель | Значение |\n|---|---:|\n")
+	call := st.Events[core.EvCALL]
 	if call != nil && call.N > 0 {
-		w("| Вызовов | %d |\n| Сумма, мс | %s |\n| Средняя, мс | %s |\n| p50, мс | %s |\n| p95, мс | %s |\n| p99, мс | %s |\n| Максимум, мс | %s |\n",
-			call.N, fmtMs(call.Sum), fmtMs(call.Sum/call.N), fmtMs(st.CallHist.Quantile(.5)), fmtMs(st.CallHist.Quantile(.95)), fmtMs(st.CallHist.Quantile(.99)), fmtMs(call.Max))
+		w("| Вызовов | %d |\n", call.N)
+		w("| Сумма, мс | %s |\n", fmtMs(call.Sum))
+		w("| Средняя, мс | %s |\n", fmtMs(call.Sum/call.N))
+		w("| p50, мс | %s |\n", fmtMs(st.CallHist.Quantile(.5)))
+		w("| p95, мс | %s |\n", fmtMs(st.CallHist.Quantile(.95)))
+		w("| p99, мс | %s |\n", fmtMs(st.CallHist.Quantile(.99)))
+		w("| Максимум, мс | %s |\n", fmtMs(call.Max))
 	} else {
 		w("| _Нет данных_ | |\n")
 	}
 	w("\n")
 
+	// --- Топ-таблицы ---
 	topTable := func(title string, items []core.TopItem) {
 		w("## %s\n\n| Время | мс | Пользователь | Контекст | Файл:строка |\n|---|---:|---|---|---|\n", title)
 		if len(items) == 0 {
 			w("| _Нет записей выше порога_ | | | | |\n")
 		} else {
 			for _, it := range items {
-				w("| %s | %s | %s | %s | `%s:%d` |\n", ts(it.Rec.Ts), fmtMs(uint64(it.Dur)), esc(it.Rec.Usr), esc(it.Rec.Ctx), esc(it.Rec.File), it.Rec.Line)
+				w("| %s | %s | %s | %s | `%s:%d` |\n",
+					ts(it.Rec.Ts), fmtMs(uint64(it.Dur)),
+					esc(it.Rec.Usr), esc(it.Rec.Ctx),
+					esc(it.Rec.File), it.Rec.Line)
 			}
 		}
 		w("\n")
@@ -95,18 +124,23 @@ func Markdown(r *core.Result, opt core.Options) string {
 	topTable("Топ долгих запросов", st.TopDb.Sorted())
 	topTable("Топ блокировок", st.TopLocks.Sorted())
 
-	w("## Топ контекстов CALL\n\n| Контекст | Вызовов | Сумма, мс | Максимум, мс |\n|---|---:|---:|---:|\n")
+	// --- Топ контекстов CALL ---
+	w("## Топ контекстов CALL\n\n")
+	w("| Контекст | Вызовов | Сумма, мс | Максимум, мс |\n|---|---:|---:|---:|\n")
 	ctxs := sortedCounters(st.Contexts)
 	if len(ctxs) == 0 {
 		w("| _Нет данных_ | | | |\n")
 	} else {
 		for _, kv := range ctxs {
-			w("| %s | %d | %s | %s |\n", esc(kv.k), kv.c.N, fmtMs(kv.c.Sum), fmtMs(kv.c.Max))
+			w("| %s | %d | %s | %s |\n",
+				esc(kv.k), kv.c.N, fmtMs(kv.c.Sum), fmtMs(kv.c.Max))
 		}
 	}
 	w("\n")
 
-	w("## Топ пользователей\n\n| Пользователь | CALL | Сумма CALL, мс | Блокировок | Исключений |\n|---|---:|---:|---:|---:|\n")
+	// --- Топ пользователей ---
+	w("## Топ пользователей\n\n")
+	w("| Пользователь | CALL | Сумма CALL, мс | Блокировок | Исключений |\n|---|---:|---:|---:|---:|\n")
 	us := make([]string, 0, len(st.Users))
 	for k := range st.Users {
 		us = append(us, k)
@@ -117,11 +151,13 @@ func Markdown(r *core.Result, opt core.Options) string {
 	} else {
 		for _, u := range us {
 			s := st.Users[u]
-			w("| %s | %d | %s | %d | %d |\n", esc(u), s.Call, fmtMs(s.SumUs), s.Lock, s.Excp)
+			w("| %s | %d | %s | %d | %d |\n",
+				esc(u), s.Call, fmtMs(s.SumUs), s.Lock, s.Excp)
 		}
 	}
 	w("\n")
 
+	// --- Исключения EXCP ---
 	w("## Исключения EXCP\n\n| Текст | Количество |\n|---|---:|\n")
 	excp := sortedCounters(st.Excp)
 	if len(excp) == 0 {
@@ -133,6 +169,7 @@ func Markdown(r *core.Result, opt core.Options) string {
 	}
 	w("\n")
 
+	// --- Нагрузка по часам ---
 	w("## Нагрузка по часам (UTC)\n\n| Час | Записей |\n|---:|---:|\n")
 	hours := false
 	for h, c := range st.Hours {
@@ -144,9 +181,28 @@ func Markdown(r *core.Result, opt core.Options) string {
 	if !hours {
 		w("| _Нет данных_ | |\n")
 	}
-	w("\n---\n_Идея, правила и форматы: [ashishenkov/1c-techlog-analyzer](https://github.com/ashishenkov/1c-techlog-analyzer). Отчёт сформирован tjscan._\n")
+	w("\n")
+
+	// --- Находки (v0.3.0) ---
+	w("## Находки\n\n")
+	if len(recs) == 0 {
+		w("_Рекомендаций нет._\n\n")
+	} else {
+		w("| Приоритет | Что делать | Почему | Как проверить | Источник |\n")
+		w("|---|---|---|---|---|\n")
+		for _, rec := range recs {
+			w("| **%s** | %s | %s | %s | `%s` |\n",
+				rec.Priority, esc(rec.What), esc(rec.Why), esc(rec.HowCheck), esc(rec.Source))
+		}
+		w("\n")
+	}
+
+	// --- Подпись ---
+	w("---\n_Идея, правила и форматы: [ashishenkov/1c-techlog-analyzer](https://github.com/ashishenkov/1c-techlog-analyzer). Отчёт сформирован tjscan._\n")
 	return b.String()
 }
+
+// ---------- Вспомогательные ----------
 
 type kv struct {
 	k string
