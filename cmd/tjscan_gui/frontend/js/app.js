@@ -71,10 +71,15 @@
       btnStart.disabled = false;
       btnStop.disabled = true;
       progressContainer.style.display = 'none';
-      statusEl.textContent = `Готово: ${d.records} записей, ${d.files} файлов, формат ${d.format}`;
+      // Склонение: 1 файл, 2-4 файла, 5-20 файлов, 21 файл...
+      const filesWord = pluralizeRu(d.files, ['файл', 'файла', 'файлов']);
+      const recordsWord = pluralizeRu(d.records, ['запись', 'записи', 'записей']);
+      statusEl.textContent = `Готово: ${d.records} ${recordsWord}, ${d.files} ${filesWord}, формат ${d.format}`;
       statusEl.className = 'status success';
       resultsEl.style.display = 'block';
-      summaryText.textContent = d.summary;
+      // Рендер Markdown как HTML-таблицы
+      const summaryHtml = document.getElementById('summary-html');
+      if (summaryHtml) summaryHtml.innerHTML = renderMarkdown(d.summary);
       renderFindings(parseFindings(d.summary));
     });
 
@@ -177,5 +182,109 @@
         <div class="finding-why">${f.why}</div>
       </div>`;
     }).join('');
+  }
+
+    // --- Склонение для русского языка ---
+  // forms = ['единичная', '2-4', '5-20/мн']
+  function pluralizeRu(n, forms) {
+    const mod10 = n % 10;
+    const mod100 = n % 100;
+    if (mod10 === 1 && mod100 !== 11) return forms[0];
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return forms[1];
+    return forms[2];
+  }
+
+  // --- Простой парсер Markdown → HTML (без внешних библиотек) ---
+  function renderMarkdown(md) {
+    if (!md) return '';
+    const lines = md.split('\n');
+    const out = [];
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      // Заголовки
+      if (line.startsWith('# ')) {
+        out.push(`<h1>${inline(line.slice(2))}</h1>`);
+        i++;
+      } else if (line.startsWith('## ')) {
+        out.push(`<h2>${inline(line.slice(3))}</h2>`);
+        i++;
+      } else if (line.startsWith('### ')) {
+        out.push(`<h3>${inline(line.slice(4))}</h3>`);
+        i++;
+      }
+      // Таблица (строка начинается и заканчивается на |)
+      else if (line.startsWith('|') && line.endsWith('|')) {
+        const tableLines = [];
+        while (i < lines.length && lines[i].startsWith('|') && lines[i].endsWith('|')) {
+          tableLines.push(lines[i]);
+          i++;
+        }
+        out.push(renderTable(tableLines));
+      }
+      // Горизонтальная линия
+      else if (line.trim().startsWith('---')) {
+        out.push('<hr>');
+        i++;
+      }
+      // Пустая строка
+      else if (line.trim() === '') {
+        i++;
+      }
+      // Параграф (обычный текст)
+      else {
+        const para = [];
+        while (i < lines.length &&
+               lines[i].trim() !== '' &&
+               !lines[i].startsWith('#') &&
+               !lines[i].startsWith('|') &&
+               !lines[i].trim().startsWith('---')) {
+          para.push(lines[i]);
+          i++;
+        }
+        out.push(`<p>${inline(para.join(' '))}</p>`);
+      }
+    }
+    return out.join('\n');
+  }
+
+  function renderTable(lines) {
+    if (lines.length < 2) return '';
+    const parseRow = (line) => line.split('|').slice(1, -1).map(c => c.trim());
+    const headers = parseRow(lines[0]);
+    const alignLine = parseRow(lines[1]);
+    const aligns = alignLine.map(c => {
+      if (c.startsWith(':') && c.endsWith(':')) return 'center';
+      if (c.endsWith(':')) return 'right';
+      if (c.startsWith(':')) return 'left';
+      return '';
+    });
+    let html = '<table><thead><tr>';
+    headers.forEach((h, idx) => {
+      const align = aligns[idx] ? ` style="text-align:${aligns[idx]}"` : '';
+      html += `<th${align}>${inline(h)}</th>`;
+    });
+    html += '</tr></thead><tbody>';
+    for (let r = 2; r < lines.length; r++) {
+      const cells = parseRow(lines[r]);
+      html += '<tr>';
+      cells.forEach((c, idx) => {
+        const align = aligns[idx] ? ` style="text-align:${aligns[idx]}"` : '';
+        html += `<td${align}>${inline(c)}</td>`;
+      });
+      html += '</tr>';
+    }
+    html += '</tbody></table>';
+    return html;
+  }
+
+  function inline(text) {
+    // **bold**
+    text = text.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    // _italic_
+    text = text.replace(/_(.+?)_/g, '<em>$1</em>');
+    // `code`
+    text = text.replace(/`([^`]+)`/g, '<code>$1</code>');
+    return text;
   }
 })();

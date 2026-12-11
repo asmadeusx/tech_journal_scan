@@ -39,9 +39,13 @@ body {
 }
 
 .app {
-  max-width: 1200px;
+  max-width: 100%;
   margin: 0 auto;
   padding: 20px;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
 }
 
 /* Header */
@@ -134,13 +138,17 @@ body {
 .status.error { color: var(--danger); border-color: var(--danger); }
 .status.success { color: var(--success); border-color: var(--success); }
 
-/* Results */
 .results {
   background: var(--bg-secondary);
   border: 1px solid var(--border);
   border-radius: 4px;
   overflow: hidden;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 200px;
 }
+
 .tabs {
   display: flex;
   border-bottom: 1px solid var(--border);
@@ -154,15 +162,30 @@ body {
   color: var(--text-secondary);
   border-bottom: 2px solid transparent;
 }
+
+.tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
 .tab.active {
   color: var(--primary);
   border-bottom-color: var(--primary);
 }
+
 .tab-content {
   padding: 20px;
-  max-height: 500px;
+  flex: 1;
   overflow: auto;
+  min-height: 0;
+  height: 100%;
 }
+
+.tab-content > *:last-child {
+  margin-bottom: 40px;
+}
+
 .tab-content pre {
   font-family: "Consolas", "Monaco", monospace;
   font-size: 13px;
@@ -189,3 +212,66 @@ body {
 }
 .finding-what { font-size: 14px; margin-bottom: 4px; }
 .finding-why { font-size: 13px; color: var(--text-secondary); }
+
+/* Таблицы в сводке */
+.tab-content table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 10px 0;
+  font-size: 13px;
+}
+.tab-content th,
+.tab-content td {
+  border: 1px solid var(--border);
+  padding: 6px 10px;
+  text-align: left;
+}
+.tab-content th {
+  background: var(--bg);
+  font-weight: 600;
+}
+.tab-content code {
+  background: var(--bg);
+  padding: 2px 4px;
+  border-radius: 3px;
+  font-family: Consolas, Monaco, monospace;
+  font-size: 12px;
+}
+.tab-content h1,
+.tab-content h2,
+.tab-content h3 {
+  margin: 15px 0 10px;
+  font-size: 1.1em;
+}
+.tab-content h2 {
+  font-size: 1em;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 5px;
+}
+.tab-content hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 20px 0;
+}
+.tab-content p {
+  margin: 8px 0;
+  line-height: 1.5;
+}
+
+/* Адаптивность таблиц */
+.tab-content table {
+  table-layout: auto;
+  width: 100%;
+}
+
+.tab-content td,
+.tab-content th {
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+/* Выравнивание числовых колонок по правому краю */
+.tab-content td:nth-child(n+2),
+.tab-content th:nth-child(n+2) {
+  text-align: right;
+}
