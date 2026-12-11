@@ -13,9 +13,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - run: go vet ./...
-      - run: go build ./...
-      - run: go test ./...
+      - run: go vet ./cmd/tjscan_cli ./internal/...
+      - run: go build ./cmd/tjscan_cli
+      - run: go test ./internal/...
 
   build-windows:
     runs-on: windows-latest
@@ -25,4 +25,11 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - run: go build ./...
+      - name: Install gcc (for CGO/Wails)
+        run: choco install mingw -y
+      - name: Build CLI + GUI
+        env:
+          CGO_ENABLED: '1'
+        run: |
+          go build -o tjscan_cli.exe ./cmd/tjscan_cli
+          go build -o tjscan_gui.exe ./cmd/tjscan_gui

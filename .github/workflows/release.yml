@@ -7,7 +7,7 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  build-cli:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,25 +19,88 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - name: Build (cross, no CGO)
+      - name: Build CLI (cross, no CGO)
         env:
           CGO_ENABLED: '0'
         run: |
           for os in windows linux; do
             ext=""; [ "$os" = windows ] && ext=".exe"
             mkdir -p dist/$os
-            for app in cli gui; do
-              GOOS=$os GOARCH=amd64 go build -trimpath \
-                -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" \
-                -o "dist/$os/tjscan_${app}${ext}" "./cmd/tjscan_${app}"
-            done
+            GOOS=$os GOARCH=amd64 go build -trimpath \
+              -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" \
+              -o "dist/$os/tjscan_cli${ext}" "./cmd/tjscan_cli"
           done
 
-      - name: Package + checksums
+      - name: Package CLI
         run: |
-          (cd dist/windows && zip -r ../tjscan_windows_amd64.zip tjscan_cli.exe tjscan_gui.exe)
-          (cd dist/linux && tar -czf ../tjscan_linux_amd64.tar.gz tjscan_cli tjscan_gui)
-          (cd dist && sha256sum tjscan_windows_amd64.zip tjscan_linux_amd64.tar.gz > SHA256SUMS.txt)
+          (cd dist/windows && zip -r ../tjscan_cli_windows_amd64.zip tjscan_cli.exe)
+          (cd dist/linux && tar -czf ../tjscan_cli_linux_amd64.tar.gz tjscan_cli)
+          (cd dist && sha256sum tjscan_cli_windows_amd64.zip tjscan_cli_linux_amd64.tar.gz > SHA256SUMS_CLI.txt)
+
+      - name: Upload CLI artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cli-build
+          path: |
+            dist/tjscan_cli_windows_amd64.zip
+            dist/tjscan_cli_linux_amd64.tar.gz
+            dist/SHA256SUMS_CLI.txt
+
+  build-gui:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Install gcc (for CGO/Wails)
+        run: choco install mingw -y
+
+      - name: Build GUI (Windows only, CGO required)
+        env:
+          CGO_ENABLED: '1'
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/windows
+          go build -trimpath -ldflags "-s -w -X main.version=$env:GITHUB_REF_NAME" -o "dist/windows/tjscan_gui.exe" ./cmd/tjscan_gui
+
+      - name: Package GUI
+        run: |
+          Compress-Archive -Path dist/windows/tjscan_gui.exe -DestinationPath dist/tjscan_gui_windows_amd64.zip
+          $hash = (Get-FileHash -Algorithm SHA256 dist/tjscan_gui_windows_amd64.zip).Hash
+          "$hash  tjscan_gui_windows_amd64.zip" | Out-File -FilePath dist/SHA256SUMS_GUI.txt -Encoding ascii
+
+      - name: Upload GUI artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: gui-build
+          path: |
+            dist/tjscan_gui_windows_amd64.zip
+            dist/SHA256SUMS_GUI.txt
+
+  release:
+    needs: [build-cli, build-gui]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download CLI artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: cli-build
+          path: dist
+
+      - name: Download GUI artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: gui-build
+          path: dist
 
       - name: Install git-cliff
         uses: taiki-e/install-action@v2
@@ -53,6 +116,8 @@ jobs:
           body_path: CHANGELOG_RELEASE.md
           prerelease: ${{ startsWith(github.ref_name, 'v0.') }}
           files: |
-            dist/tjscan_windows_amd64.zip
-            dist/tjscan_linux_amd64.tar.gz
-            dist/SHA256SUMS.txt
+            dist/tjscan_cli_windows_amd64.zip
+            dist/tjscan_cli_linux_amd64.tar.gz
+            dist/tjscan_gui_windows_amd64.zip
+            dist/SHA256SUMS_CLI.txt
+            dist/SHA256SUMS_GUI.txt
