@@ -310,9 +310,7 @@
 
   // --- Кнопка экспорта отчёта ---
   const btnExport = document.getElementById('btn-export');
-  btnExport.addEventListener('click', async () => {
-    if (!Wails) return;
-    
+  btnExport.addEventListener('click', () => {
     // Проверяем, есть ли отчёт
     if (!currentMarkdown) {
       statusEl.textContent = 'Нет отчёта для сохранения';
@@ -320,15 +318,19 @@
       return;
     }
     
-    try {
-      // Вызываем метод Go (пока заглушка)
-      await Wails.Bindings.SaveReport(currentMarkdown);
-      statusEl.textContent = 'Отчёт сохранён';
-      statusEl.className = 'status success';
-    } catch (err) {
-      statusEl.textContent = 'Ошибка экспорта: ' + err;
-      statusEl.className = 'status error';
-    }
+    // Создаём Blob и инициируем скачивание
+    const blob = new Blob([currentMarkdown], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'tjscan-report.md';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    
+    statusEl.textContent = 'Отчёт сохранён в tjscan-report.md';
+    statusEl.className = 'status success';
   });
 
 })();
